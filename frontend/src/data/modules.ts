@@ -1,4 +1,18 @@
 import type { ModuleMeta } from './types'
+import {
+  MAINTENANCE_STATUS_ORDER,
+  MULCH_CONFIRM_ACTION,
+  MULCH_FLOW_ACTIONS,
+  STAKE_CONFIRM_ACTION,
+  maintenanceActions,
+  maintenanceActionRules,
+} from '@/domain/maintenance'
+
+// 维护记录（支撑桩、覆根记录）的状态与动作只有一处声明，数据与领域模块共用。
+const STAKE_ACTIONS = maintenanceActions(STAKE_CONFIRM_ACTION)
+const STAKE_ACTION_TARGETS = maintenanceActionRules(STAKE_CONFIRM_ACTION)
+const MULCH_ACTIONS = maintenanceActions(MULCH_CONFIRM_ACTION, MULCH_FLOW_ACTIONS)
+const MULCH_ACTION_TARGETS = maintenanceActionRules(MULCH_CONFIRM_ACTION, MULCH_FLOW_ACTIONS)
 
 // 工作台从此处读取各模块的字段、状态和可执行操作。
 export const MODULES: ModuleMeta[] = [
@@ -186,24 +200,24 @@ export const MODULES: ModuleMeta[] = [
     key: "stake",
     name: "支撑桩",
     entity: "支撑桩",
-    desc: "技术员在支撑桩中核对桩体编号与安装日期，由负责人执行确认支撑桩。",
-    fields: ["桩体编号", "安装日期", "桩体材质", "是否需要更换", "登记编号", "负责人", "附注"],
-    statuses: ["草稿", "待确认", "已确认", "已撤回"],
-    actions: ["确认支撑桩", "提交确认", "撤回记录"],
+    desc: "技术员在支撑桩中核对桩体编号与安装日期，由负责人执行确认支撑桩；确认回执记下实测时间、经手人与用量限额，供同株覆根接续。",
+    fields: ["桩体编号", "安装日期", "桩体材质", "是否需要更换", "实测时间", "经手人", "每平方米限额", "厚度限额", "登记编号", "负责人", "附注"],
+    statuses: [...MAINTENANCE_STATUS_ORDER],
+    actions: STAKE_ACTIONS,
     hold: null,
-    actionTargets: {"确认支撑桩": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"},
+    actionTargets: STAKE_ACTION_TARGETS,
     metrics: ["支撑桩总数", "待确认支撑桩", "已确认支撑桩"],
   },
   {
     key: "mulch",
     name: "覆根记录",
     entity: "覆根记录",
-    desc: "技术员在覆根记录中核对覆根日期与覆盖材料，由负责人执行确认覆根。",
-    fields: ["覆根日期", "覆盖材料", "覆盖厚度", "覆盖面积", "登记编号", "负责人", "附注"],
-    statuses: ["草稿", "待确认", "已确认", "已撤回"],
-    actions: ["确认覆根", "提交确认", "撤回记录"],
+    desc: "技术员在覆根记录中核对覆根日期与覆盖材料，由负责人执行确认覆根；同株联合维护时按原桩回执领取材料、取得采用凭据后登记实铺。",
+    fields: ["覆根日期", "覆盖材料", "覆盖厚度", "覆盖面积", "关联桩号", "每平方米用量", "原桩回执", "领取情况", "采用凭据", "实铺情况", "换料情况", "联合维护", "登记编号", "负责人", "附注"],
+    statuses: [...MAINTENANCE_STATUS_ORDER],
+    actions: MULCH_ACTIONS,
     hold: null,
-    actionTargets: {"确认覆根": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"},
+    actionTargets: MULCH_ACTION_TARGETS,
     metrics: ["覆根记录总数", "待确认覆根", "已确认覆根"],
   },
   {

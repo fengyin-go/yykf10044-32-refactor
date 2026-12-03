@@ -1,7 +1,10 @@
 import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
-import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
+import type { ActionContext, ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+
+/** 领域声明的「保持当前状态」动作目标：只更新现场字段，不改状态。 */
+const KEEP_STATUS = '*'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
@@ -50,7 +53,8 @@ export function createEntry(key: string, values: Record<string, string>): Action
 
 export function runAction(key: string, id: number, action: string): ActionResult {
   const meta = moduleMeta(key)
-  const target = domainFor(key).actionTarget(action)
+  const domain = domainFor(key)
+  const target = domain.actionTarget(action)
   if (!target) {
     return { ok: false, message: `${meta.entity}没有登记「${action}」这个动作` }
   }
@@ -66,17 +70,33 @@ export function runAction(key: string, id: number, action: string): ActionResult
       return { ok: false, message: hold.message }
     }
   }
+  const ctx: ActionContext = {
+    today: new Date().toISOString().slice(0, 10),
+    allRows: (sourceKey: string) => listRows(sourceKey),
+  }
+  // 现场确认规则由模块（或共用业务约定）给出；返回 undefined 表示不改字段。
+  const effect = 'actionEffect' in domain && typeof domain.actionEffect === 'function'
+    ? domain.actionEffect(action, rows[index], ctx)
+    : undefined
+  if (effect && !effect.ok) {
+    return { ok: false, message: effect.message }
+  }
   const lastStatus = meta.statuses[meta.statuses.length - 1]
+  const keepsStatus = target === KEEP_STATUS
+  const nextStatus = keepsStatus ? rows[index].status : target
   const updated: EntryRow = {
     ...rows[index],
-    status: target,
-    pending: target !== lastStatus && target !== '已确认',
-    abnormal: NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
+    ...(effect?.ok ? effect.patch ?? {} : {}),
+    status: nextStatus,
+    pending: keepsStatus ? rows[index].pending : target !== lastStatus && target !== '已确认',
+    abnormal: keepsStatus
+      ? rows[index].abnormal
+      : NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
   }
   const next = [...rows]
   next[index] = updated
   saveRows(key, next)
-  return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」` }
+  return { ok: true, message: `${meta.entity}已${action}，当前状态「${nextStatus}」` }
 }
 
 export function resetModule(key: string): PageResult {
